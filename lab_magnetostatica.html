@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Laboratorio Virtual de Magnetostática</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f172a; font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace; }
+  input[type="range"] { cursor: pointer; }
+  button { cursor: pointer; font-family: inherit; }
+  button:hover { opacity: 0.85; }
+  canvas { touch-action: none; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef, useEffect, useCallback } = React;
+
+const TAU = 2 * Math.PI;
+const mu0 = 4 * Math.PI * 1e-7;
+
+function fieldFromWire(x, y, wireX, wireY, current, outward = true) {
+  const dx = x - wireX, dy = y - wireY, r2 = dx * dx + dy * dy;
+  if (r2 < 0.0001) return [0, 0];
+  const r = Math.sqrt(r2), mag = (mu0 * current) / (TAU * r), sign = outward ? 1 : -1;
+  return [(-sign * mag * dy) / r, (sign * mag * dx) / r];
+}
+function fieldFromDipole(x, y, mx, my, dipX, dipY) {
+  const dx = x - dipX, dy = y - dipY, r2 = dx * dx + dy * dy;
+  if (r2 < 0.001) return [0, 0];
+  const r = Math.sqrt(r2), r5 = r2 * r2 * r, mdotr = mx * dx + my * dy;
+  return [(3 * mdotr * dx) / r5 - mx / (r2 * r), (3 * mdotr * dy) / r5 - my / (r2 * r)];
+}
+
+const cs = { borderRadius: 8, display: "block", width: "100%", maxWidth: 600 };
+const ib = { marginTop: 12, padding: "10px 14px", background: "rgba(59,130,246,0.08)", borderRadius: 6, borderLeft: "3px solid #3b82f6" };
+const it = { color: "#93c5fd", fontSize: 13, margin: 0, lineHeight: 1.6 };
+const ds = { color: "#94a3b8", fontSize: 14, marginBottom: 12, lineHeight: 1.5 };
+const ls = { color: "#94a3b8", fontSize: 12, display: "flex", flexDirection: "column", gap: 4 };
+const bs = (c) => ({ background: c, color: "#fff", border: "none", borderRadius: 6, padding: "5px 14px", fontSize: 12, cursor: "pointer" });
+
+// 1. OERSTED
+function E1() {
+  const ref = useRef(null); const [cur, setCur] = useState(10); const [sm, setSm] = useState(false);
+  const draw = useCallback(() => {
+    const cv = ref.current; if(!cv) return; const c = cv.getContext("2d"), W=cv.width, H=cv.height;
+    c.clearRect(0,0,W,H); c.fillStyle="#1a1a2e"; c.fillRect(0,0,W,H);
+    const cx=W/2, cy=H/2;
+    for(let fl=1;fl<=8;fl++){const r=fl*30+10;c.beginPath();c.arc(cx,cy,r,0,TAU);c.strokeStyle=`rgba(100,200,255,${0.06+0.02*(8-fl)})`;c.lineWidth=1;c.setLineDash([4,6]);c.stroke();c.setLineDash([]);
+      const d=cur>=0?1:-1,nA=Math.max(3,Math.floor(r/30));for(let a=0;a<nA;a++){const ang=(a/nA)*TAU,ax=cx+r*Math.cos(ang),ay=cy+r*Math.sin(ang),tx=-d*Math.sin(ang)*6,ty=d*Math.cos(ang)*6;c.beginPath();c.moveTo(ax,ay);c.lineTo(ax+tx-ty*0.4,ay+ty+tx*0.4);c.moveTo(ax,ay);c.lineTo(ax+tx+ty*0.4,ay+ty-tx*0.4);c.strokeStyle=`rgba(100,200,255,${0.15+0.04*(8-fl)})`;c.lineWidth=1.5;c.stroke();}}
+    for(let ring=1;ring<=5;ring++){const r=ring*42;for(let k=0;k<12;k++){const ang=(k/12)*TAU,bx=cx+r*Math.cos(ang),by=cy+r*Math.sin(ang);
+      let bA;
+      if(Math.abs(cur)<0.5){bA=ang*3.7+ring*1.3+k*2.1;}else{const d=cur>0?1:-1;bA=ang+d*Math.PI/2;}
+      const int=Math.abs(cur)<0.5?0.15:Math.min(1,Math.abs(cur)/(ring*3));
+      c.beginPath();c.arc(bx,by,14,0,TAU);c.fillStyle="rgba(30,30,60,0.85)";c.fill();c.strokeStyle=`rgba(100,180,255,${0.2+int*0.3})`;c.lineWidth=1;c.stroke();
+      const nl=11,nx=Math.cos(bA),ny=Math.sin(bA);
+      const tipX=bx+nx*nl,tipY=by+ny*nl,tailX=bx-nx*nl,tailY=by-ny*nl;
+      const px1=-ny*3.5,py1=nx*3.5;
+      c.beginPath();c.moveTo(tipX,tipY);c.lineTo(bx+px1,by+py1);c.lineTo(bx-px1,by-py1);c.closePath();c.fillStyle=`rgba(220,38,38,${0.5+int*0.5})`;c.fill();
+      c.beginPath();c.moveTo(tailX,tailY);c.lineTo(bx+px1*0.7,by+py1*0.7);c.lineTo(bx-px1*0.7,by-py1*0.7);c.closePath();c.fillStyle=`rgba(200,210,230,${0.3+int*0.4})`;c.fill();
+      c.beginPath();c.arc(bx,by,2,0,TAU);c.fillStyle="rgba(150,150,180,0.5)";c.fill();
+      if(sm&&k===0){const rM=r*0.001,bV=(mu0*Math.abs(cur))/(TAU*rM);c.fillStyle="rgba(200,230,255,0.6)";c.font="10px monospace";c.textAlign="left";c.fillText(`${(bV*1e6).toFixed(1)}μT`,bx+18,by+4);}}}
+    c.beginPath();c.arc(cx,cy,16,0,TAU);const wg=c.createRadialGradient(cx,cy,0,cx,cy,16);wg.addColorStop(0,"#d97706");wg.addColorStop(1,"#92400e");c.fillStyle=wg;c.fill();c.strokeStyle="#fbbf24";c.lineWidth=2;c.stroke();
+    c.fillStyle="#fff";c.font="bold 14px monospace";c.textAlign="center";c.textBaseline="middle";if(cur>=0){c.beginPath();c.arc(cx,cy,4,0,TAU);c.fill();}else{c.beginPath();c.moveTo(cx-6,cy-6);c.lineTo(cx+6,cy+6);c.moveTo(cx+6,cy-6);c.lineTo(cx-6,cy+6);c.strokeStyle="#fff";c.lineWidth=2.5;c.stroke();}
+    c.fillStyle="rgba(251,191,36,0.7)";c.font="bold 13px monospace";c.textAlign="center";c.fillText(cur>=0?"I ⊙ (sale)":"I ⊗ (entra)",cx,22);
+  },[cur,sm]);
+  useEffect(()=>{draw();},[draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Experimento de Oersted:</strong> Alambre recto visto desde arriba, rodeado de brújulas.</p><canvas ref={ref} width={600} height={550} style={cs}/><div style={{display:"flex",gap:16,marginTop:12,flexWrap:"wrap",alignItems:"center"}}><label style={ls}>Corriente: {cur} A<input type="range" min={-20} max={20} value={cur} onChange={e=>setCur(+e.target.value)} style={{width:160}}/></label><label style={{...ls,flexDirection:"row",alignItems:"center",gap:6,cursor:"pointer"}}><input type="checkbox" checked={sm} onChange={e=>setSm(e.target.checked)}/>|B|</label></div><div style={ib}><p style={it}><strong>🤔</strong> (1) Invierte la corriente. (2) Activa |B|, ¿cómo decae? (3) I=0: ¿qué esperarías en un lab real?</p></div></div>);
+}
+
+// 2. DIPOLO
+function E2() {
+  const ref=useRef(null);const[mp,setMp]=useState({x:300,y:250});const[ma,setMa]=useState(0);const[dr,setDr]=useState(false);const[sf,setSf]=useState(false);
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const mS=2,mx=mS*Math.cos(ma),my=mS*Math.sin(ma);
+    if(sf){for(let k=0;k<16;k++){const th=(k/16)*TAU;let px=mp.x+15*Math.cos(th),py=mp.y+15*Math.sin(th);c.beginPath();c.moveTo(px,py);for(let s=0;s<300;s++){const[bx,by]=fieldFromDipole(px,py,mx,my,mp.x,mp.y);const bm=Math.sqrt(bx*bx+by*by);if(bm<1e-15)break;px+=3*bx/bm;py+=3*by/bm;if(px<0||px>W||py<0||py>H)break;c.lineTo(px,py);}c.strokeStyle="rgba(100,200,255,0.15)";c.lineWidth=1;c.stroke();}}
+    for(let i=0;i<12;i++)for(let j=0;j<12;j++){const cx=25+i*46+23,cy=30+j*46+23;const[bx,by]=fieldFromDipole(cx,cy,mx,my,mp.x,mp.y);const ang=Math.atan2(by,bx),bm=Math.sqrt(bx*bx+by*by),int=Math.min(1,bm*1e6);
+      c.beginPath();c.arc(cx,cy,16,0,TAU);c.fillStyle="rgba(30,30,60,0.8)";c.fill();c.strokeStyle=`rgba(100,150,255,${0.15+int*0.3})`;c.lineWidth=1;c.stroke();
+      const nl=12,ux=Math.cos(ang),uy=Math.sin(ang),tipX=cx+ux*nl,tipY=cy+uy*nl,tailX=cx-ux*nl,tailY=cy-uy*nl,px1=-uy*3.5,py1=ux*3.5;
+      c.beginPath();c.moveTo(tipX,tipY);c.lineTo(cx+px1,cy+py1);c.lineTo(cx-px1,cy-py1);c.closePath();c.fillStyle=`rgba(220,38,38,${0.5+int*0.5})`;c.fill();
+      c.beginPath();c.moveTo(tailX,tailY);c.lineTo(cx+px1*0.7,cy+py1*0.7);c.lineTo(cx-px1*0.7,cy-py1*0.7);c.closePath();c.fillStyle=`rgba(200,210,230,${0.3+int*0.4})`;c.fill();
+      c.beginPath();c.arc(cx,cy,2,0,TAU);c.fillStyle="rgba(150,150,180,0.5)";c.fill();}
+    c.save();c.translate(mp.x,mp.y);c.rotate(ma);c.fillStyle="#e74c3c";c.fillRect(0,-10,28,20);c.fillStyle="#fff";c.font="bold 13px monospace";c.textAlign="center";c.fillText("N",14,5);c.fillStyle="#3498db";c.fillRect(-28,-10,28,20);c.fillStyle="#fff";c.fillText("S",-14,5);c.strokeStyle="rgba(255,255,255,0.4)";c.lineWidth=1;c.strokeRect(-28,-10,56,20);c.restore();
+  },[mp,ma,sf]);
+  useEffect(()=>{draw();},[draw]);
+  const near=p=>(p.x-mp.x)**2+(p.y-mp.y)**2<2500;const clamp=p=>({x:Math.max(30,Math.min(570,p.x)),y:Math.max(30,Math.min(520,p.y))});
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Experimento:</strong> Arrastra el imán. Como limadura de hierro interactiva.</p><canvas ref={ref} width={600} height={550} style={{...cs,cursor:dr?"grabbing":"grab"}}
+    onMouseDown={e=>{const r=ref.current.getBoundingClientRect();if(near({x:e.clientX-r.left,y:e.clientY-r.top}))setDr(true);}}
+    onMouseMove={e=>{if(!dr)return;const r=ref.current.getBoundingClientRect();setMp(clamp({x:e.clientX-r.left,y:e.clientY-r.top}));}}
+    onMouseUp={()=>setDr(false)} onMouseLeave={()=>setDr(false)}
+    onTouchStart={e=>{const r=ref.current.getBoundingClientRect();const t=e.touches[0];if(near({x:t.clientX-r.left,y:t.clientY-r.top})){setDr(true);e.preventDefault();}}}
+    onTouchMove={e=>{if(!dr)return;e.preventDefault();const r=ref.current.getBoundingClientRect();const t=e.touches[0];setMp(clamp({x:t.clientX-r.left,y:t.clientY-r.top}));}}
+    onTouchEnd={()=>setDr(false)}/><div style={{display:"flex",gap:16,marginTop:12,flexWrap:"wrap",alignItems:"center"}}><label style={ls}>Rotar<input type="range" min={0} max={360} value={(ma*180)/Math.PI+180} onChange={e=>setMa(((+e.target.value-180)*Math.PI)/180)} style={{width:140}}/></label><label style={{...ls,flexDirection:"row",alignItems:"center",gap:6,cursor:"pointer"}}><input type="checkbox" checked={sf} onChange={e=>setSf(e.target.checked)}/>Líneas</label></div><div style={ib}><p style={it}><strong>🤔</strong> Rota 180°. ¿Qué pasa? ¿Por qué las brújulas cercanas responden más?</p></div></div>);
+}
+
+// 3. ALAMBRES PARALELOS
+function E3(){const ref=useRef(null);const[wires,setWires]=useState([{x:220,y:275,current:8,outward:true},{x:380,y:275,current:8,outward:true}]);const[di,setDi]=useState(-1);
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);
+    for(const w of wires)for(let k=0;k<20;k++){const th=(k/20)*TAU;let px=w.x+20*Math.cos(th),py=w.y+20*Math.sin(th);c.beginPath();c.moveTo(px,py);for(let s=0;s<400;s++){let bx=0,by=0;for(const ww of wires){const[fx,fy]=fieldFromWire(px,py,ww.x,ww.y,ww.current,ww.outward);bx+=fx;by+=fy;}const bm=Math.sqrt(bx*bx+by*by);if(bm<1e-15)break;px+=2.5*bx/bm;py+=2.5*by/bm;if(px<-10||px>W+10||py<-10||py>H+10)break;let tc=false;for(const ww of wires)if((px-ww.x)**2+(py-ww.y)**2<100)tc=true;if(tc)break;c.lineTo(px,py);}c.strokeStyle="rgba(100,220,180,0.15)";c.lineWidth=1;c.stroke();}
+    const w0=wires[0],w1=wires[1],sd=w0.outward===w1.outward,dx=w1.x-w0.x,dy=w1.y-w0.y,dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist>40){const ux=dx/dist,uy=dy/dist,fL=Math.min(30,500/dist)*Math.min(w0.current,w1.current)/5,fD=sd?1:-1;c.strokeStyle="#f59e0b";c.lineWidth=3;c.lineCap="round";c.beginPath();c.moveTo(w0.x,w0.y);c.lineTo(w0.x+ux*fL*fD,w0.y+uy*fL*fD);c.stroke();c.beginPath();c.moveTo(w1.x,w1.y);c.lineTo(w1.x-ux*fL*fD,w1.y-uy*fL*fD);c.stroke();c.fillStyle=sd?"rgba(110,231,183,0.7)":"rgba(248,113,113,0.7)";c.font="bold 12px monospace";c.textAlign="center";c.fillText(sd?"SE ATRAEN":"SE REPELEN",(w0.x+w1.x)/2,Math.min(w0.y,w1.y)-25);}
+    for(let i=0;i<wires.length;i++){const w=wires[i];c.beginPath();c.arc(w.x,w.y,14,0,TAU);c.fillStyle=w.outward?"#2ecc71":"#e74c3c";c.fill();c.strokeStyle="rgba(255,255,255,0.5)";c.lineWidth=2;c.stroke();c.fillStyle="#fff";c.font="bold 16px monospace";c.textAlign="center";c.textBaseline="middle";if(w.outward){c.beginPath();c.arc(w.x,w.y,4,0,TAU);c.fill();}else{c.beginPath();c.moveTo(w.x-5,w.y-5);c.lineTo(w.x+5,w.y+5);c.moveTo(w.x+5,w.y-5);c.lineTo(w.x-5,w.y+5);c.strokeStyle="#fff";c.lineWidth=2;c.stroke();}}
+  },[wires]);
+  useEffect(()=>{draw();},[draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Experimento:</strong> Dos alambres paralelos. Misma dirección → se atraen. Dirección opuesta → se repelen.</p><canvas ref={ref} width={600} height={550} style={{...cs,cursor:di>=0?"grabbing":"grab"}}
+    onMouseDown={e=>{const r=ref.current.getBoundingClientRect();const p={x:(e.clientX-r.left)*(600/r.width),y:(e.clientY-r.top)*(550/r.height)};for(let i=0;i<wires.length;i++)if((p.x-wires[i].x)**2+(p.y-wires[i].y)**2<800){setDi(i);return;}}}
+    onMouseMove={e=>{if(di<0)return;const r=ref.current.getBoundingClientRect();const p={x:(e.clientX-r.left)*(600/r.width),y:(e.clientY-r.top)*(550/r.height)};setWires(pr=>pr.map((w,i)=>i===di?{...w,x:Math.max(20,Math.min(580,p.x)),y:Math.max(20,Math.min(530,p.y))}:w));}}
+    onMouseUp={()=>setDi(-1)} onMouseLeave={()=>setDi(-1)}
+    onTouchStart={e=>{const r=ref.current.getBoundingClientRect();const t=e.touches[0];const p={x:(t.clientX-r.left)*(600/r.width),y:(t.clientY-r.top)*(550/r.height)};for(let i=0;i<wires.length;i++)if((p.x-wires[i].x)**2+(p.y-wires[i].y)**2<1200){setDi(i);e.preventDefault();return;}}}
+    onTouchMove={e=>{if(di<0)return;e.preventDefault();const r=ref.current.getBoundingClientRect();const t=e.touches[0];const p={x:(t.clientX-r.left)*(600/r.width),y:(t.clientY-r.top)*(550/r.height)};setWires(pr=>pr.map((w,i)=>i===di?{...w,x:Math.max(20,Math.min(580,p.x)),y:Math.max(20,Math.min(530,p.y))}:w));}}
+    onTouchEnd={()=>setDi(-1)}/><div style={{display:"flex",gap:16,marginTop:12,flexWrap:"wrap"}}>{wires.map((w,i)=>(<div key={i} style={{display:"flex",alignItems:"center",gap:8}}><button onClick={()=>setWires(p=>p.map((ww,ii)=>ii===i?{...ww,outward:!ww.outward}:ww))} style={bs(w.outward?"#065f46":"#7f1d1d")}>{w.outward?"⊙":"⊗"}</button><label style={{color:"#94a3b8",fontSize:12}}>I:<input type="range" min={1} max={20} value={w.current} onChange={e=>setWires(p=>p.map((ww,ii)=>ii===i?{...ww,current:+e.target.value}:ww))} style={{width:60}}/>{w.current}A</label></div>))}</div><div style={ib}><p style={it}><strong>🤔</strong> Misma dirección → ¿atracción o repulsión? Cambia uno. ¿Qué pasa?</p></div></div>);
+}
+
+// 4. SOLENOIDE
+function E4(){const ref=useRef(null);const[nT,setNT]=useState(12);const[cur,setCur]=useState(10);const[sg,setSg]=useState(false);
+  const sf=useCallback((px,py,cx,cy,sL,sR)=>{let Bx=0,By=0;const R=sR*0.002,L=sL*0.002;for(let i=0;i<nT;i++){const zC=-L/2+(i+0.5)*(L/nT),zO=(px-cx)*0.002,rO=Math.abs((py-cy)*0.002),dz=zO-zC;Bx+=(mu0*cur/2)*R*R/Math.pow(R*R+dz*dz,1.5)*Math.exp(-2*rO*rO/(R*R+dz*dz));By+=(mu0*cur/2)*R*R*dz*rO/Math.pow(R*R+dz*dz,2.5)*Math.exp(-rO*rO/(R*R+dz*dz))*((py-cy)>=0?1:-1);}return[Bx,By];},[nT,cur]);
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const cx=W/2,cy=H/2,sL=300,sR=80,sLeft=cx-sL/2,sRight=cx+sL/2;
+    for(let k=0;k<14;k++){const sY=cy-sR*0.85+(k/13)*sR*1.7;let px=sLeft-30,py=sY;c.beginPath();c.moveTo(px,py);for(let s=0;s<600;s++){const[bx,by]=sf(px,py,cx,cy,sL,sR);const bm=Math.sqrt(bx*bx+by*by);if(bm<1e-18)break;px+=2.5*bx/bm;py+=2.5*by/bm;if(px<10||px>W-10||py<10||py>H-10)break;c.lineTo(px,py);}const ins=Math.abs(sY-cy)<sR*0.7;c.strokeStyle=ins?"rgba(100,255,180,0.2)":"rgba(100,180,255,0.12)";c.lineWidth=ins?1.5:1;c.stroke();}
+    for(let gx=30;gx<W-20;gx+=35)for(let gy=40;gy<H-20;gy+=35){const[bx,by]=sf(gx,gy,cx,cy,sL,sR);const bm=Math.sqrt(bx*bx+by*by);if(bm<1e-18)continue;const int=Math.min(1,bm*2e6),len=5+int*10,ax=bx/bm*len,ay=by/bm*len;const ins=gx>sLeft&&gx<sRight&&gy>cy-sR+5&&gy<cy+sR-5;c.beginPath();c.moveTo(gx-ax*0.4,gy-ay*0.4);c.lineTo(gx+ax*0.4,gy+ay*0.4);c.strokeStyle=ins?`rgba(80,255,160,${0.15+int*0.5})`:`rgba(120,180,255,${0.1+int*0.4})`;c.lineWidth=1.5;c.stroke();}
+    for(let i=0;i<nT;i++){const xC=sLeft+(i+0.5)*(sL/nT);c.beginPath();c.ellipse(xC,cy,4,sR,0,0,TAU);c.strokeStyle=`rgba(251,191,36,${0.5+0.3*Math.sin(i*0.5)})`;c.lineWidth=2;c.stroke();}
+    c.strokeStyle="rgba(251,191,36,0.25)";c.lineWidth=1;c.setLineDash([5,5]);c.strokeRect(sLeft,cy-sR,sL,sR*2);c.setLineDash([]);const nD=nT/(sL*0.002),Bi=mu0*nD*Math.abs(cur);c.fillStyle="rgba(100,255,180,0.7)";c.font="bold 12px monospace";c.textAlign="center";c.fillText(`B ≈ μ₀nI = ${(Bi*1e3).toFixed(2)} mT`,cx,cy-sR-15);
+    if(sg){const gW=180,gH=80,gx0=W-gW-15,gy0=15;c.fillStyle="rgba(15,23,42,0.85)";c.fillRect(gx0,gy0,gW,gH);c.strokeStyle="rgba(100,100,200,0.3)";c.lineWidth=1;c.strokeRect(gx0,gy0,gW,gH);c.fillStyle="rgba(200,200,255,0.5)";c.font="9px monospace";c.textAlign="center";c.fillText("Bz en el eje",gx0+gW/2,gy0+10);c.beginPath();let mB=0;const pts=[];for(let i=0;i<=50;i++){const px=30+(i/50)*(W-60);const[bx]=sf(px,cy,cx,cy,sL,sR);pts.push(Math.abs(bx));if(Math.abs(bx)>mB)mB=Math.abs(bx);}if(mB>0){for(let i=0;i<=50;i++){const x=gx0+5+(i/50)*(gW-10),y=gy0+gH-10-(pts[i]/mB)*(gH-25);if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}c.strokeStyle="#6ee7b7";c.lineWidth=1.5;c.stroke();}}
+  },[nT,cur,sg,sf]);
+  useEffect(()=>{draw();},[draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Solenoide:</strong> Campo uniforme adentro, débil afuera.</p><canvas ref={ref} width={600} height={480} style={cs}/><div style={{display:"flex",gap:16,marginTop:12,flexWrap:"wrap"}}><label style={ls}>Espiras: {nT}<input type="range" min={3} max={30} value={nT} onChange={e=>setNT(+e.target.value)} style={{width:120}}/></label><label style={ls}>I: {cur}A<input type="range" min={-20} max={20} value={cur} onChange={e=>setCur(+e.target.value)} style={{width:120}}/></label><label style={{...ls,flexDirection:"row",alignItems:"center",gap:6,cursor:"pointer"}}><input type="checkbox" checked={sg} onChange={e=>setSg(e.target.checked)}/>B(z)</label></div><div style={ib}><p style={it}><strong>🤔</strong> 5 vs 25 espiras. Duplica I. Invierte I.</p></div></div>);
+}
+
+// 5. HELMHOLTZ
+function E5(){const ref=useRef(null);const[sep,setSep]=useState(100);const[cur,setCur]=useState(10);const R=80;
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const cx=W/2,cy=H/2,sp=(sep/100)*R,c1X=cx-sp,c2X=cx+sp,Rm=R*0.002;
+    function fAt(px,py){let Bx=0,By=0;for(const cX of[c1X,c2X]){const zO=(px-cX)*0.002,rO=Math.abs((py-cy)*0.002),dz=zO;Bx+=(mu0*cur/2)*Rm*Rm/Math.pow(Rm*Rm+dz*dz,1.5)*Math.exp(-2*rO*rO/(Rm*Rm+dz*dz));By+=(mu0*cur/2)*Rm*Rm*dz*rO/Math.pow(Rm*Rm+dz*dz,2.5)*Math.exp(-rO*rO/(Rm*Rm+dz*dz))*((py-cy)>=0?1:-1);}return[Bx,By];}
+    for(let gx=30;gx<W-20;gx+=30)for(let gy=30;gy<H-20;gy+=30){const[bx,by]=fAt(gx,gy);const bm=Math.sqrt(bx*bx+by*by);if(bm<1e-18)continue;const int=Math.min(1,bm*2e6),len=5+int*10,ax=bx/bm*len,ay=by/bm*len;const bet=gx>c1X-10&&gx<c2X+10&&Math.abs(gy-cy)<R*0.8;c.beginPath();c.moveTo(gx-ax*0.4,gy-ay*0.4);c.lineTo(gx+ax*0.4,gy+ay*0.4);c.strokeStyle=bet?`rgba(80,255,160,${0.2+int*0.6})`:`rgba(120,180,255,${0.1+int*0.4})`;c.lineWidth=1.5;c.stroke();}
+    for(const cX of[c1X,c2X]){c.beginPath();c.ellipse(cX,cy,6,R,0,0,TAU);c.strokeStyle="#fbbf24";c.lineWidth=3;c.stroke();}
+    const gW=200,gH=80,gx0=W-gW-10,gy0=10;c.fillStyle="rgba(15,23,42,0.85)";c.fillRect(gx0,gy0,gW,gH);c.strokeStyle="rgba(100,100,200,0.3)";c.lineWidth=1;c.strokeRect(gx0,gy0,gW,gH);c.fillStyle="rgba(200,200,255,0.5)";c.font="9px monospace";c.textAlign="center";c.fillText("Bz en el eje (uniformidad)",gx0+gW/2,gy0+10);c.beginPath();let mB=0;const pts=[];for(let i=0;i<=60;i++){const px=50+(i/60)*(W-100);const[bx]=fAt(px,cy);pts.push(Math.abs(bx));if(Math.abs(bx)>mB)mB=Math.abs(bx);}if(mB>0){for(let i=0;i<=60;i++){const x=gx0+5+(i/60)*(gW-10),y=gy0+gH-10-(pts[i]/mB)*(gH-25);if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}c.strokeStyle="#6ee7b7";c.lineWidth=1.5;c.stroke();}
+    c.fillStyle="rgba(200,200,255,0.5)";c.font="12px monospace";c.textAlign="center";c.fillText(`Sep: ${sep}% de R`,cx,H-15);if(sep>=98&&sep<=102){c.fillStyle="rgba(110,231,183,0.8)";c.font="bold 14px monospace";c.fillText("⭐ ¡Helmholtz! Campo ultra-uniforme",cx,30);}
+  },[sep,cur,R]);
+  useEffect(()=>{draw();},[draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Bobinas de Helmholtz:</strong> Encuentra la separación para campo más uniforme.</p><canvas ref={ref} width={600} height={450} style={cs}/><div style={{display:"flex",gap:16,marginTop:12,flexWrap:"wrap"}}><label style={ls}>Separación: {sep}% R<input type="range" min={20} max={200} value={sep} onChange={e=>setSep(+e.target.value)} style={{width:160}}/></label><label style={ls}>I: {cur}A<input type="range" min={1} max={20} value={cur} onChange={e=>setCur(+e.target.value)} style={{width:100}}/></label></div><div style={ib}><p style={it}><strong>🤔</strong> ¿Para qué separación la gráfica es más plana? ¿Coincide con d = R?</p></div></div>);
+}
+
+// 6. FUERZA SOBRE CONDUCTOR
+function E6(){const ref=useRef(null);const[cur,setCur]=useState(10);const[fd,setFd]=useState("r");const[cd,setCd]=useState("o");
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const cx=W/2,cy=H/2,bD=fd==="r"?1:-1;
+    c.strokeStyle="rgba(59,130,246,0.3)";c.lineWidth=1.5;for(let gy=80;gy<H-40;gy+=50)for(let gx=80;gx<W-40;gx+=60){if(Math.sqrt((gx-cx)**2+(gy-cy)**2)<50)continue;c.beginPath();c.moveTo(gx-bD*15,gy);c.lineTo(gx+bD*15,gy);c.stroke();c.beginPath();c.moveTo(gx+bD*15,gy);c.lineTo(gx+bD*10,gy-4);c.moveTo(gx+bD*15,gy);c.lineTo(gx+bD*10,gy+4);c.stroke();}
+    c.beginPath();c.arc(cx,cy,22,0,TAU);c.fillStyle="#b45309";c.fill();c.strokeStyle="#fbbf24";c.lineWidth=3;c.stroke();c.fillStyle="#fff";c.font="bold 18px monospace";c.textAlign="center";c.textBaseline="middle";if(cd==="o"){c.beginPath();c.arc(cx,cy,5,0,TAU);c.fill();}else{c.beginPath();c.moveTo(cx-7,cy-7);c.lineTo(cx+7,cy+7);c.moveTo(cx+7,cy-7);c.lineTo(cx-7,cy+7);c.strokeStyle="#fff";c.lineWidth=2.5;c.stroke();}
+    const iS=cd==="o"?1:-1,fD=iS*bD,fS=Math.min(cur*4,80),tY=cy-fD*fS;c.strokeStyle="#f59e0b";c.lineWidth=4;c.lineCap="round";c.beginPath();c.moveTo(cx,cy);c.lineTo(cx,tY);c.stroke();c.beginPath();c.moveTo(cx,tY);c.lineTo(cx-8,tY+fD*12);c.moveTo(cx,tY);c.lineTo(cx+8,tY+fD*12);c.stroke();c.fillStyle="#fbbf24";c.font="bold 16px monospace";c.fillText("F",cx+20,tY);
+  },[cur,fd,cd]);
+  useEffect(()=>{draw();},[draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>F = IL × B.</strong> Predice la dirección con la regla de la mano derecha.</p><canvas ref={ref} width={600} height={400} style={cs}/><div style={{display:"flex",gap:14,marginTop:12,flexWrap:"wrap",alignItems:"center"}}><label style={ls}>I: {cur}A<input type="range" min={1} max={20} value={cur} onChange={e=>setCur(+e.target.value)} style={{width:100}}/></label><button onClick={()=>setCd(d=>d==="o"?"i":"o")} style={bs(cd==="o"?"#065f46":"#7f1d1d")}>{cd==="o"?"⊙":"⊗"}</button><button onClick={()=>setFd(d=>d==="r"?"l":"r")} style={bs("#1e3a5f")}>Invertir B</button></div><div style={ib}><p style={it}><strong>🤔</strong> Predice ANTES de cambiar. Luego verifica.</p></div></div>);
+}
+
+// 7. TORQUE/MOTOR
+function E7(){const ref=useRef(null);const aRef=useRef(null);const[run,setRun]=useState(false);const[ang,setAng]=useState(0);const[cur,setCur]=useState(10);const angR=useRef(0);const velR=useRef(0);
+  const draw=useCallback((a)=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const cx=W/2,cy=H/2;
+    c.strokeStyle="rgba(59,130,246,0.2)";c.lineWidth=1;for(let gy=50;gy<H-30;gy+=40){c.beginPath();c.moveTo(50,gy);c.lineTo(W-50,gy);c.stroke();c.beginPath();c.moveTo(W-50,gy);c.lineTo(W-58,gy-3);c.moveTo(W-50,gy);c.lineTo(W-58,gy+3);c.stroke();}c.fillStyle="rgba(59,130,246,0.4)";c.font="14px monospace";c.textAlign="right";c.fillText("B →",W-10,25);
+    c.save();c.translate(cx,cy);c.rotate(a);c.strokeStyle="#fbbf24";c.lineWidth=3;c.strokeRect(-60,-40,120,80);c.fillStyle="#fbbf24";c.font="16px monospace";c.textAlign="center";c.fillText("→",0,-48);c.fillText("←",0,56);c.fillText("↓",68,0);c.fillText("↑",-68,0);
+    c.beginPath();c.moveTo(0,0);c.lineTo(0,-50);c.strokeStyle="rgba(168,85,247,0.8)";c.lineWidth=2.5;c.stroke();c.beginPath();c.moveTo(0,-50);c.lineTo(-5,-42);c.moveTo(0,-50);c.lineTo(5,-42);c.stroke();c.fillStyle="rgba(168,85,247,0.8)";c.font="bold 14px monospace";c.textAlign="left";c.fillText("m",6,-45);c.restore();
+    const torque=Math.sin(a);if(Math.abs(torque)>0.05){c.beginPath();c.arc(cx,cy,140,a-(torque>0?-1:1)*0.1,a-(torque>0?-1:1)*Math.abs(torque)*0.8);c.strokeStyle=`rgba(239,68,68,${Math.min(1,Math.abs(torque))})`;c.lineWidth=3;c.stroke();}
+    c.fillStyle="rgba(200,200,255,0.5)";c.font="12px monospace";c.textAlign="left";c.fillText(`θ=${Math.round(a*180/Math.PI)}° τ∝sin(θ)=${Math.sin(a).toFixed(2)}`,10,25);
+  },[]);
+  useEffect(()=>{if(!run){draw(ang);return;}angR.current=ang;velR.current=0;const loop=()=>{const t=-Math.sin(angR.current)*cur*0.001;velR.current+=t;velR.current*=0.995;angR.current+=velR.current;draw(angR.current);aRef.current=requestAnimationFrame(loop);};aRef.current=requestAnimationFrame(loop);return()=>{if(aRef.current)cancelAnimationFrame(aRef.current);};},[run,ang,cur,draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Torque τ = m × B.</strong> Base del motor eléctrico.</p><canvas ref={ref} width={600} height={400} style={cs}/><div style={{display:"flex",gap:10,marginTop:12,flexWrap:"wrap",alignItems:"center"}}><button onClick={()=>setRun(!run)} style={bs(run?"#dc2626":"#16a34a")}>{run?"⏸":"▶ Soltar"}</button><button onClick={()=>{setRun(false);setAng(0);}} style={bs("#374151")}>↺</button>{!run&&<label style={ls}>θ: {Math.round(ang*180/Math.PI)}°<input type="range" min={-180} max={180} value={Math.round(ang*180/Math.PI)} onChange={e=>setAng(+e.target.value*Math.PI/180)} style={{width:140}}/></label>}<label style={ls}>I:{cur}A<input type="range" min={1} max={20} value={cur} onChange={e=>setCur(+e.target.value)} style={{width:80}}/></label></div><div style={ib}><p style={it}><strong>🤔</strong> (1) θ=90° y suelta. (2) ¿Dónde torque máx/cero? (3) ¿Qué falta para girar continuamente?</p></div></div>);
+}
+
+// 8. CRT
+function E8(){const ref=useRef(null);const[eF,setEF]=useState(0);const[bF,setBF]=useState(0);const[v,setV]=useState(50);const aRef=useRef(null);const pRef=useRef([]);const dRef=useRef([]);const[run,setRun]=useState(true);
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#0a0a1a";c.fillRect(0,0,W,H);const mY=H/2,sX=W-40;
+    c.strokeStyle="rgba(100,120,160,0.25)";c.lineWidth=2;c.strokeRect(30,60,W-70,H-120);c.fillStyle="#4a5568";c.fillRect(30,mY-25,15,50);const gl=c.createRadialGradient(45,mY,0,45,mY,20);gl.addColorStop(0,"rgba(255,100,50,0.5)");gl.addColorStop(1,"rgba(255,50,20,0)");c.fillStyle=gl;c.fillRect(40,mY-15,15,30);
+    const pH=40;c.fillStyle=eF>0?"rgba(239,68,68,0.6)":eF<0?"rgba(59,130,246,0.6)":"rgba(150,150,180,0.4)";c.fillRect(180,mY-pH-8,140,8);c.fillStyle=eF>0?"rgba(59,130,246,0.6)":eF<0?"rgba(239,68,68,0.6)":"rgba(150,150,180,0.4)";c.fillRect(180,mY+pH,140,8);
+    if(Math.abs(bF)>0){c.fillStyle="rgba(30,158,117,0.06)";c.fillRect(340,65,140,H-130);for(let gx=360;gx<480;gx+=40)for(let gy=80;gy<H-60;gy+=40){if(bF>0){c.beginPath();c.arc(gx,gy,2.5,0,TAU);c.fillStyle="rgba(30,158,117,0.3)";c.fill();}else{c.beginPath();c.moveTo(gx-3,gy-3);c.lineTo(gx+3,gy+3);c.moveTo(gx+3,gy-3);c.lineTo(gx-3,gy+3);c.strokeStyle="rgba(30,158,117,0.3)";c.lineWidth=1;c.stroke();}}}
+    const sg=c.createLinearGradient(sX-8,0,sX+5,0);sg.addColorStop(0,"rgba(50,80,50,0.4)");sg.addColorStop(1,"rgba(30,60,30,0.8)");c.fillStyle=sg;c.fillRect(sX-5,60,10,H-120);
+    for(let i=0;i<dRef.current.length;i++){const age=1-i/dRef.current.length;c.beginPath();c.arc(sX-1,dRef.current[i].y,3+age*2,0,TAU);c.fillStyle=`rgba(50,255,100,${age*0.6})`;c.fill();}
+    for(const p of pRef.current){const a=Math.min(1,p.life/10);c.beginPath();c.arc(p.x,p.y,2,0,TAU);c.fillStyle=`rgba(100,200,255,${a*0.8})`;c.fill();}
+    c.fillStyle="rgba(200,200,230,0.4)";c.font="11px monospace";c.textAlign="center";c.fillText("Cátodo",45,H-35);c.fillText("Placas",250,H-35);c.fillStyle="rgba(50,255,100,0.5)";c.fillText("Pantalla",sX,H-35);
+  },[eF,bF,v]);
+  useEffect(()=>{if(!run){if(aRef.current)cancelAnimationFrame(aRef.current);draw();return;}const cv=ref.current;if(!cv)return;const W=cv.width,H=cv.height,mY=H/2,sX=W-40;let fc=0;
+    const loop=()=>{fc++;if(fc%3===0)pRef.current.push({x:85,y:mY+(Math.random()-0.5)*4,vx:2+v*0.08,vy:(Math.random()-0.5)*0.3,life:0});const alive=[];for(const p of pRef.current){p.life++;if(p.x>=180&&p.x<=320)p.vy+=eF*0.02;if(p.x>=340&&p.x<=480){p.vy+=p.vx*bF*0.0008;p.vx+=-p.vy*bF*0.0008;}p.x+=p.vx;p.y+=p.vy;if(p.x>=sX-5){dRef.current.unshift({y:p.y});if(dRef.current.length>30)dRef.current.pop();continue;}if(p.y<65||p.y>H-65)continue;if(p.life<300)alive.push(p);}pRef.current=alive;draw();aRef.current=requestAnimationFrame(loop);};
+    aRef.current=requestAnimationFrame(loop);return()=>{if(aRef.current)cancelAnimationFrame(aRef.current);};},[run,eF,bF,v,draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Tubo de rayos catódicos.</strong> Desvía electrones con E y B, como las teles viejas.</p><canvas ref={ref} width={600} height={380} style={cs}/><div style={{display:"flex",gap:14,marginTop:12,flexWrap:"wrap"}}><label style={ls}>Voltaje<input type="range" min={10} max={100} value={v} onChange={e=>setV(+e.target.value)} style={{width:90}}/></label><label style={ls}>E<input type="range" min={-15} max={15} value={eF} onChange={e=>setEF(+e.target.value)} style={{width:90}}/></label><label style={ls}>B<input type="range" min={-15} max={15} value={bF} onChange={e=>setBF(+e.target.value)} style={{width:90}}/></label></div><div style={{display:"flex",gap:8,marginTop:8}}><button onClick={()=>setRun(!run)} style={bs(run?"#dc2626":"#16a34a")}>{run?"⏸":"▶"}</button><button onClick={()=>{setEF(0);setBF(0);dRef.current=[];}} style={bs("#374151")}>Reset</button></div><div style={ib}><p style={it}><strong>🤔</strong> (1) Solo E, luego solo B. ¿Misma dirección? (2) Cancela deflexión con ambos. (3) Más voltaje → ¿más o menos deflexión?</p></div></div>);
+}
+
+// 9. PARTÍCULA LORENTZ
+function E9(){const ref=useRef(null);const aRef=useRef(null);const tRef=useRef([]);const sRef=useRef(null);const[bF,setBF]=useState(5);const[sp,setSp]=useState(50);const[vz,setVz]=useState(0);const[run,setRun]=useState(false);const[ch,setCh]=useState(1);
+  const reset=useCallback(()=>{const vM=sp*0.5,vzC=vz*0.01*vM,vP=vM*Math.sqrt(1-(vz*0.01)**2);sRef.current={x:300,y:300,z:0,vx:vP,vy:0,vz:vzC};tRef.current=[{x:300,y:300}];},[sp,vz]);
+  useEffect(()=>{reset();},[reset]);
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);
+    c.strokeStyle="rgba(100,100,200,0.12)";c.lineWidth=1;for(let gx=30;gx<W;gx+=50)for(let gy=30;gy<H;gy+=50){c.beginPath();c.moveTo(gx-4,gy-4);c.lineTo(gx+4,gy+4);c.moveTo(gx+4,gy-4);c.lineTo(gx-4,gy+4);c.stroke();}
+    const trail=tRef.current;if(trail.length>1){c.beginPath();c.moveTo(trail[0].x,trail[0].y);for(let i=1;i<trail.length;i++)c.lineTo(trail[i].x,trail[i].y);c.strokeStyle="rgba(150,180,255,0.2)";c.lineWidth=1.5;c.stroke();}
+    if(sRef.current){const s=sRef.current;c.beginPath();c.arc(s.x,s.y,7,0,TAU);c.fillStyle=ch>0?"#ef4444":"#3b82f6";c.fill();c.strokeStyle="#fff";c.lineWidth=1.5;c.stroke();c.fillStyle="#fff";c.font="bold 10px monospace";c.textAlign="center";c.textBaseline="middle";c.fillText(ch>0?"+":"−",s.x,s.y);}
+  },[ch]);
+  useEffect(()=>{if(!run){if(aRef.current)cancelAnimationFrame(aRef.current);draw();return;}const B=bF*0.1;const step=()=>{const s=sRef.current;if(!s)return;const dt=0.15,f=ch*B*dt*0.5,t2=f*f,sz=2*f/(1+t2),vmx=s.vx,vmy=s.vy,vpx=vmx+vmy*f,vpy=vmy-vmx*f;s.vx=vmx-vpy*sz;s.vy=vmy+vpx*sz;s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;if(s.x<0)s.x+=600;if(s.x>600)s.x-=600;if(s.y<0)s.y+=550;if(s.y>550)s.y-=550;tRef.current.push({x:s.x,y:s.y});if(tRef.current.length>2000)tRef.current=tRef.current.slice(-1500);draw();aRef.current=requestAnimationFrame(step);};aRef.current=requestAnimationFrame(step);return()=>{if(aRef.current)cancelAnimationFrame(aRef.current);};},[run,bF,draw,ch]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Partícula cargada en campo B.</strong> Trayectoria circular. Descubre cómo depende el radio.</p><canvas ref={ref} width={600} height={550} style={cs}/><div style={{display:"flex",gap:8,marginTop:12,flexWrap:"wrap"}}><button onClick={()=>{if(!run)reset();setRun(!run);}} style={bs(run?"#dc2626":"#16a34a")}>{run?"⏸":"▶"}</button><button onClick={()=>{setRun(false);reset();}} style={bs("#374151")}>↺</button><button onClick={()=>setCh(c=>c*-1)} style={bs(ch>0?"#991b1b":"#1e3a5f")}>q:{ch>0?"+":"−"}</button></div><div style={{display:"flex",gap:12,marginTop:8,flexWrap:"wrap"}}><label style={ls}>B:{(bF*0.1).toFixed(1)}T<input type="range" min={1} max={20} value={bF} onChange={e=>setBF(+e.target.value)} style={{width:90}}/></label><label style={ls}>v:{sp}<input type="range" min={10} max={100} value={sp} onChange={e=>setSp(+e.target.value)} style={{width:90}}/></label><label style={ls}>vz:{vz}%<input type="range" min={0} max={80} value={vz} onChange={e=>setVz(+e.target.value)} style={{width:90}}/></label></div><div style={ib}><p style={it}><strong>🤔</strong> (1)2×B→radio? (2)2×v→radio? (3)Cambia q→giro? (4)vz→¿trayectoria?</p></div></div>);
+}
+
+// 10. EFECTO HALL
+function E10(){const ref=useRef(null);const[cur,setCur]=useState(10);const[bF,setBF]=useState(10);const[ct,setCt]=useState("neg");
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const cx=W/2,cy=H/2,pW=340,pH=140,pL=cx-pW/2,pR=cx+pW/2,pT=cy-pH/2,pB=cy+pH/2;
+    c.fillStyle="rgba(180,160,120,0.15)";c.fillRect(pL,pT,pW,pH);c.strokeStyle="rgba(180,160,120,0.4)";c.lineWidth=2;c.strokeRect(pL,pT,pW,pH);
+    c.fillStyle="rgba(251,191,36,0.6)";c.font="bold 13px monospace";c.textAlign="center";c.fillText("I →",cx,pT-10);
+    for(let gx=pL+30;gx<pR-20;gx+=50){c.beginPath();c.moveTo(gx,cy);c.lineTo(gx+20,cy);c.strokeStyle="rgba(251,191,36,0.3)";c.lineWidth=1.5;c.stroke();}
+    for(let gx=pL+20;gx<pR;gx+=40)for(let gy=pT+20;gy<pB;gy+=35){c.beginPath();c.moveTo(gx-3,gy-3);c.lineTo(gx+3,gy+3);c.moveTo(gx+3,gy-3);c.lineTo(gx-3,gy+3);c.strokeStyle="rgba(59,130,246,0.2)";c.lineWidth=1;c.stroke();}
+    c.fillStyle="rgba(59,130,246,0.5)";c.font="12px monospace";c.textAlign="right";c.fillText("B ⊗",pR-5,pT+15);
+    const isN=ct==="neg",cS=bF*0.3;for(let i=0;i<12;i++){const t=i/12,bX=pL+30+t*(pW-60),yOff=-cS*(0.5+0.5*Math.sin(t*5)),cy2=cy+yOff;if(cy2<pT+5||cy2>pB-5)continue;c.beginPath();c.arc(bX,cy2,5,0,TAU);c.fillStyle=isN?"rgba(59,130,246,0.7)":"rgba(239,68,68,0.7)";c.fill();c.fillStyle="#fff";c.font="bold 9px monospace";c.textAlign="center";c.textBaseline="middle";c.fillText(isN?"−":"+",bX,cy2);}
+    c.fillStyle=isN?"rgba(59,130,246,0.5)":"rgba(239,68,68,0.5)";c.fillRect(pL,pT,pW,4);c.fillStyle=isN?"rgba(239,68,68,0.3)":"rgba(59,130,246,0.3)";c.fillRect(pL,pB-4,pW,4);
+    c.fillStyle=isN?"rgba(59,130,246,0.8)":"rgba(239,68,68,0.8)";c.font="bold 16px monospace";c.textAlign="center";c.fillText(isN?"−":"+",cx,pT-30);c.fillStyle=isN?"rgba(239,68,68,0.8)":"rgba(59,130,246,0.8)";c.fillText(isN?"+":"−",cx,pB+35);
+    c.beginPath();c.moveTo(cx,pT);c.lineTo(cx,pT-22);c.moveTo(cx,pB);c.lineTo(cx,pB+22);c.strokeStyle="rgba(200,200,200,0.3)";c.lineWidth=1;c.stroke();c.fillStyle="rgba(200,230,255,0.5)";c.font="12px monospace";c.fillText(`V_H ${isN?"(e⁻ → V<0)":"(h⁺ → V>0)"}`,cx,pB+55);
+  },[cur,bF,ct]);
+  useEffect(()=>{draw();},[draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Efecto Hall:</strong> Corriente + campo B → voltaje transversal. El signo revela el tipo de portador.</p><canvas ref={ref} width={600} height={400} style={cs}/><div style={{display:"flex",gap:14,marginTop:12,flexWrap:"wrap",alignItems:"center"}}><label style={ls}>I:{cur}A<input type="range" min={1} max={20} value={cur} onChange={e=>setCur(+e.target.value)} style={{width:90}}/></label><label style={ls}>B:{bF}<input type="range" min={1} max={20} value={bF} onChange={e=>setBF(+e.target.value)} style={{width:90}}/></label><button onClick={()=>setCt(c=>c==="neg"?"pos":"neg")} style={bs(ct==="neg"?"#1e3a5f":"#7f1d1d")}>{ct==="neg"?"e⁻":"h⁺"}</button></div><div style={ib}><p style={it}><strong>🤔</strong> Cambia e⁻ ↔ h⁺. ¿Cambia el signo de V_H? ¿Por qué esto distingue tipo n de tipo p?</p></div></div>);
+}
+
+// 11. LEY DE AMPÈRE
+function E11(){const ref=useRef(null);const[pR,setPR]=useState(80);const[pX,setPX]=useState(300);
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const cx=W/2,cy=H/2,I=10;
+    c.beginPath();c.arc(cx,cy,14,0,TAU);c.fillStyle="#2ecc71";c.fill();c.strokeStyle="rgba(255,255,255,0.5)";c.lineWidth=2;c.stroke();c.beginPath();c.arc(cx,cy,4,0,TAU);c.fillStyle="#fff";c.fill();
+    for(let r=30;r<250;r+=40){c.beginPath();c.arc(cx,cy,r,0,TAU);c.strokeStyle="rgba(100,200,255,0.06)";c.lineWidth=1;c.setLineDash([4,6]);c.stroke();c.setLineDash([]);}
+    c.beginPath();c.arc(pX,cy,pR,0,TAU);c.strokeStyle="rgba(239,68,68,0.6)";c.lineWidth=2.5;c.setLineDash([8,4]);c.stroke();c.setLineDash([]);
+    for(let k=0;k<8;k++){const ang=(k/8)*TAU,px=pX+pR*Math.cos(ang),py=cy+pR*Math.sin(ang),tx=-Math.sin(ang)*8,ty=Math.cos(ang)*8;c.beginPath();c.moveTo(px,py);c.lineTo(px+tx,py+ty);c.strokeStyle="rgba(239,68,68,0.8)";c.lineWidth=2;c.stroke();}
+    let intg=0;for(let i=0;i<100;i++){const ang=(i/100)*TAU,px=pX+pR*Math.cos(ang),py=cy+pR*Math.sin(ang);const[bx,by]=fieldFromWire(px,py,cx,cy,I,true);intg+=bx*(-pR*Math.sin(ang)*TAU/100)+by*(pR*Math.cos(ang)*TAU/100);}
+    const enc=Math.sqrt((pX-cx)**2)<pR;
+    c.fillStyle="rgba(200,200,255,0.8)";c.font="bold 14px monospace";c.textAlign="center";c.fillText(`∮B·dl = ${(intg*1e6).toFixed(2)}×10⁻⁶`,W/2,30);c.fillStyle="rgba(200,200,255,0.5)";c.font="12px monospace";c.fillText(`μ₀I = ${(mu0*I*1e6).toFixed(2)}×10⁻⁶`,W/2,48);
+    c.fillStyle=enc?"rgba(110,231,183,0.8)":"rgba(248,113,113,0.8)";c.font="bold 13px monospace";c.fillText(enc?"✓ Alambre DENTRO → ∮B·dl = μ₀I":"✗ Alambre FUERA → ∮B·dl ≈ 0",W/2,H-20);
+  },[pR,pX]);
+  useEffect(()=>{draw();},[draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Ley de Ampère:</strong> ∮B·dl = μ₀I_enc. Mueve el camino. La integral solo depende de si el alambre está adentro.</p><canvas ref={ref} width={600} height={450} style={cs}/><div style={{display:"flex",gap:16,marginTop:12,flexWrap:"wrap"}}><label style={ls}>Radio camino<input type="range" min={30} max={200} value={pR} onChange={e=>setPR(+e.target.value)} style={{width:140}}/></label><label style={ls}>Posición<input type="range" min={100} max={500} value={pX} onChange={e=>setPX(+e.target.value)} style={{width:140}}/></label></div><div style={ib}><p style={it}><strong>🤔</strong> (1) Encierra el alambre → ¿integral? (2) Sácalo → ¿ahora? (3) Cambia radio con alambre adentro → ¿cambia?</p></div></div>);
+}
+
+// 12. BOTELLA MAGNÉTICA
+function E12(){const ref=useRef(null);const aRef=useRef(null);const tRef=useRef([]);const sRef=useRef(null);const[al,setAl]=useState(5);const[run,setRun]=useState(false);const[pa,setPa]=useState(45);
+  const reset=useCallback(()=>{const v=30,a=pa*Math.PI/180;sRef.current={x:300,y:275,vx:v*Math.cos(a),vy:-v*Math.sin(a)};tRef.current=[{x:300,y:275}];},[pa]);
+  useEffect(()=>{reset();},[reset]);
+  const draw=useCallback(()=>{const cv=ref.current;if(!cv)return;const c=cv.getContext("2d"),W=cv.width,H=cv.height;c.fillStyle="#1a1a2e";c.fillRect(0,0,W,H);const cx=W/2,cy=H/2;
+    for(let gx=30;gx<W-20;gx+=35){const z=(gx-cx)*0.01,bL=1+al*0.0001*z*z*10000,bH=Math.min(200,bL*40);c.fillStyle=`rgba(59,130,246,${Math.min(0.15,bL*0.04)})`;c.fillRect(gx-15,cy-bH/2,30,bH);}
+    c.fillStyle="rgba(59,130,246,0.1)";c.fillRect(20,60,80,H-120);c.fillRect(W-100,60,80,H-120);c.fillStyle="rgba(59,130,246,0.4)";c.font="11px monospace";c.textAlign="center";c.fillText("B fuerte",60,50);c.fillText("B fuerte",W-60,50);c.fillStyle="rgba(100,200,100,0.3)";c.fillText("B débil",cx,50);
+    const trail=tRef.current;if(trail.length>1)for(let i=1;i<trail.length;i++){const a=i/trail.length;c.beginPath();c.moveTo(trail[i-1].x,trail[i-1].y);c.lineTo(trail[i].x,trail[i].y);c.strokeStyle=`rgba(100,200,255,${a*0.4})`;c.lineWidth=1.5;c.stroke();}
+    if(sRef.current){const s=sRef.current;c.beginPath();c.arc(s.x,s.y,5,0,TAU);c.fillStyle="#ef4444";c.fill();c.strokeStyle="#fff";c.lineWidth=1;c.stroke();}
+  },[al]);
+  useEffect(()=>{if(!run){if(aRef.current)cancelAnimationFrame(aRef.current);draw();return;}const W=600,H=550,cx=W/2,cy=H/2;
+    const loop=()=>{const s=sRef.current;if(!s)return;const dt=0.2,z=(s.x-cx)*0.01,Bz=0.5*(1+al*0.0001*z*z*10000),gBx=al*0.0001*z*100*0.5;s.vx+=s.vy*Bz*dt-gBx*2*dt;s.vy+=-s.vx*Bz*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;if(s.y<70||s.y>H-70){s.vy*=-1;s.y=Math.max(70,Math.min(H-70,s.y));}if(s.x<20){s.vx=Math.abs(s.vx);s.x=20;}if(s.x>W-20){s.vx=-Math.abs(s.vx);s.x=W-20;}tRef.current.push({x:s.x,y:s.y});if(tRef.current.length>3000)tRef.current=tRef.current.slice(-2500);draw();aRef.current=requestAnimationFrame(loop);};
+    aRef.current=requestAnimationFrame(loop);return()=>{if(aRef.current)cancelAnimationFrame(aRef.current);};},[run,al,draw]);
+  return(<div><p style={ds}><strong style={{color:"#e2e8f0"}}>Botella magnética:</strong> Campo fuerte en los extremos atrapa la partícula. Cinturones de Van Allen, fusión nuclear.</p><canvas ref={ref} width={600} height={550} style={cs}/><div style={{display:"flex",gap:8,marginTop:12,flexWrap:"wrap"}}><button onClick={()=>{if(!run)reset();setRun(!run);}} style={bs(run?"#dc2626":"#16a34a")}>{run?"⏸":"▶"}</button><button onClick={()=>{setRun(false);reset();}} style={bs("#374151")}>↺</button></div><div style={{display:"flex",gap:14,marginTop:8,flexWrap:"wrap"}}><label style={ls}>Gradiente:{al}<input type="range" min={1} max={15} value={al} onChange={e=>setAl(+e.target.value)} style={{width:120}}/></label>{!run&&<label style={ls}>Pitch:{pa}°<input type="range" min={10} max={80} value={pa} onChange={e=>setPa(+e.target.value)} style={{width:120}}/></label>}</div><div style={ib}><p style={it}><strong>🤔</strong> (1) Pitch 70° → ¿atrapada? (2) Pitch 15° → ¿escapa? (3) ¿Ángulo crítico? = loss cone.</p></div></div>);
+}
+
+// ============================================================
+// CATALOG & APP
+// ============================================================
+const exps=[
+  {id:"e1",label:"Oersted",icon:"🔌",desc:"Campo circular de un alambre",cat:"Campos"},
+  {id:"e2",label:"Dipolo magnético",icon:"🧭",desc:"Brújulas + imán de barra",cat:"Campos"},
+  {id:"e3",label:"Alambres paralelos",icon:"⚡",desc:"Atracción y repulsión",cat:"Campos"},
+  {id:"e4",label:"Solenoide",icon:"🧲",desc:"Campo uniforme en bobina",cat:"Campos"},
+  {id:"e5",label:"Bobinas Helmholtz",icon:"🎯",desc:"Campo ultra-uniforme",cat:"Campos"},
+  {id:"e6",label:"Fuerza sobre conductor",icon:"💪",desc:"F = IL × B",cat:"Fuerzas"},
+  {id:"e7",label:"Torque / Motor",icon:"⚙️",desc:"Espira en B → motor",cat:"Fuerzas"},
+  {id:"e8",label:"Tubo rayos catódicos",icon:"📺",desc:"Tele vieja: e⁻ + E + B",cat:"Aplicaciones"},
+  {id:"e9",label:"Partícula en campo B",icon:"🌀",desc:"Trayectoria circular",cat:"Partículas"},
+  {id:"e10",label:"Efecto Hall",icon:"🔋",desc:"Voltaje transversal",cat:"Aplicaciones"},
+  {id:"e11",label:"Ley de Ampère",icon:"∮",desc:"Integral de línea",cat:"Leyes"},
+  {id:"e12",label:"Botella magnética",icon:"🪞",desc:"Confinamiento y espejos",cat:"Partículas"},
+];
+const cats=["Campos","Fuerzas","Partículas","Aplicaciones","Leyes"];
+const catCol={Campos:"#3b82f6",Fuerzas:"#f59e0b",Partículas:"#8b5cf6",Aplicaciones:"#10b981",Leyes:"#ef4444"};
+const cMap={e1:E1,e2:E2,e3:E3,e4:E4,e5:E5,e6:E6,e7:E7,e8:E8,e9:E9,e10:E10,e11:E11,e12:E12};
+
+function App(){const[act,setAct]=useState(null);
+  if(act){const C=cMap[act];const e=exps.find(x=>x.id===act);return(
+    <div style={{fontFamily:"'JetBrains Mono','Fira Code',monospace",background:"#0f172a",minHeight:"100vh",color:"#e2e8f0",padding:16,maxWidth:650,margin:"0 auto"}}>
+      <button onClick={()=>setAct(null)} style={{background:"none",border:"none",color:"#64748b",fontSize:13,cursor:"pointer",marginBottom:12,fontFamily:"inherit",padding:0}}>← Menú</button>
+      <h2 style={{fontSize:18,fontWeight:700,margin:"0 0 12px"}}>{e?.icon} {e?.label}</h2>
+      <div style={{background:"#1e293b",borderRadius:10,padding:16}}><C/></div>
+    </div>);}
+  return(
+    <div style={{fontFamily:"'JetBrains Mono','Fira Code',monospace",background:"#0f172a",minHeight:"100vh",color:"#e2e8f0",padding:16,maxWidth:650,margin:"0 auto"}}>
+      <h1 style={{fontSize:22,fontWeight:700,textAlign:"center",margin:"0 0 4px",background:"linear-gradient(135deg,#60a5fa,#a78bfa)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>Laboratorio Virtual de Magnetostática</h1>
+      <p style={{textAlign:"center",color:"#64748b",fontSize:12,margin:"0 0 20px"}}>Fenómenos Electromagnéticos — 12 experimentos interactivos</p>
+      {cats.map(cat=><div key={cat} style={{marginBottom:20}}>
+        <h2 style={{fontSize:13,fontWeight:600,color:catCol[cat],margin:"0 0 8px",textTransform:"uppercase",letterSpacing:1}}>{cat}</h2>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))",gap:8}}>
+          {exps.filter(e=>e.cat===cat).map(exp=>(
+            <button key={exp.id} onClick={()=>setAct(exp.id)} style={{background:"#1e293b",border:"1px solid rgba(100,120,160,0.15)",borderRadius:8,padding:"12px 10px",cursor:"pointer",textAlign:"left",transition:"all 0.2s",fontFamily:"inherit"}}>
+              <div style={{fontSize:24,marginBottom:4}}>{exp.icon}</div>
+              <div style={{fontSize:12,fontWeight:600,color:"#e2e8f0",marginBottom:2}}>{exp.label}</div>
+              <div style={{fontSize:11,color:"#64748b",lineHeight:1.3}}>{exp.desc}</div>
+            </button>))}
+        </div></div>)}
+      <p style={{textAlign:"center",color:"#475569",fontSize:11,marginTop:16}}>Toca un experimento para explorar. Cada uno tiene retos para tu reporte.</p>
+    </div>);
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
